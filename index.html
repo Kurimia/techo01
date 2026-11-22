@@ -1964,23 +1964,24 @@ function openPop(html, anchor) {
 }
 function closePop(deselect) { pop.hidden = true; pop.innerHTML = ''; popCtx = null; if (deselect && SEL) { SEL = null; renderBody(); } }
 /* palm rejection: a finger contact that overlaps pen activity (or is unusually large) is ignored */
-const PALM = { lastPen: -1e9, penDown: 0, m: new Map(), clickUntil: 0 };
+const PALM = { lastPen: -1e9, pens: new Set(), m: new Map(), clickUntil: 0 };
 {
   const now = () => performance.now();
-  const flagged = v => v.pen || v.big || PALM.penDown > 0 || now() - PALM.lastPen < 500;
+  const penOn = () => PALM.pens.size > 0 && now() - PALM.lastPen < 1500;
+  const flagged = v => v.pen || penOn() || now() - PALM.lastPen < 500;
   const cancelOf = e => { PALM.syn = true; try { (e.target || document).dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId, pointerType: 'touch', isPrimary: e.isPrimary, bubbles: true, clientX: e.clientX, clientY: e.clientY })); } catch (err) {} PALM.syn = false; };
   window.addEventListener('pointerdown', e => {
     if (PALM.syn) return;
-    if (e.pointerType === 'pen') { PALM.penDown++; PALM.lastPen = now(); PALM.m.forEach(v => { v.pen = true; if (!v.dead) { v.dead = true; cancelOf(v.e); } }); return; }
+    if (e.pointerType === 'pen') { PALM.pens.add(e.pointerId); PALM.lastPen = now(); PALM.m.forEach(v => { v.pen = true; if (!v.dead) { v.dead = true; cancelOf(v.e); } }); return; }
     if (e.pointerType !== 'touch') return;
-    const big = Math.max(e.width || 0, e.height || 0) > 36, near = now() - PALM.lastPen < 700 || PALM.penDown > 0;
-    const v = { pen: near, big, sent: !(near || big), dead: near || big, e: { target: e.target, pointerId: e.pointerId, isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY } };
+    const near = now() - PALM.lastPen < 700 || penOn();
+    const v = { pen: near, sent: !near, dead: near, e: { target: e.target, pointerId: e.pointerId, isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY } };
     PALM.m.set(e.pointerId, v);
     if (v.dead) e.stopImmediatePropagation();
   }, true);
   window.addEventListener('pointermove', e => {
     if (PALM.syn) return;
-    if (e.pointerType === 'pen') { PALM.lastPen = now(); PALM.m.forEach(v => { v.pen = true; }); return; }
+    if (e.pointerType === 'pen') { if (e.buttons || e.pressure > 0) { PALM.lastPen = now(); PALM.m.forEach(v => { v.pen = true; }); } return; }
     if (e.pointerType !== 'touch') return;
     const v = PALM.m.get(e.pointerId); if (!v) return;
     v.e = { target: e.target, pointerId: e.pointerId, isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY };
@@ -1989,7 +1990,7 @@ const PALM = { lastPen: -1e9, penDown: 0, m: new Map(), clickUntil: 0 };
   }, true);
   const up = e => {
     if (PALM.syn) return;
-    if (e.pointerType === 'pen') { PALM.penDown = Math.max(0, PALM.penDown - 1); PALM.lastPen = now(); PALM.m.forEach(v => { v.pen = true; }); return; }
+    if (e.pointerType === 'pen') { PALM.pens.delete(e.pointerId); PALM.lastPen = now(); PALM.m.forEach(v => { v.pen = true; }); return; }
     if (e.pointerType !== 'touch') return;
     const v = PALM.m.get(e.pointerId); if (!v) return;
     PALM.m.delete(e.pointerId);
