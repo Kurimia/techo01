@@ -683,7 +683,7 @@ const curY = () => TODAY.getFullYear() === YR;
 function GO() {
   if (YR === BOOK0) return S.goals;
   const all = S.goalsY || (S.goalsY = {}), g = all[YR] || (all[YR] = { year: '', q: {}, theme: {} });
-  if (!Object.getOwnPropertyDescriptor(g, 'w')) Object.defineProperty(g, 'w', { get: () => GO().w, enumerable: false });
+  if (!Object.getOwnPropertyDescriptor(g, 'w')) Object.defineProperty(g, 'w', { get: () => S.goals.w, enumerable: false });
   return g;
 }
 /* ideas -> weekend: once per week, 1-2 ideas per weekend day go into a free hour as tentative events (this month's ideas first, then "いつか").
@@ -700,11 +700,12 @@ function returnIdeas() {
 }
 function autoPlace() {
   returnIdeas();
-  const w = weekOf(TODAY), A = S.auto || (S.auto = {}); if (A[w]) return 0;
-  A[w] = 1;
-  const ws = weekStart(w), thisMonth = (TODAY.getMonth() + 1) + '月';
+  const w = weekOf(TODAY), A = S.auto || (S.auto = {}), ws = weekStart(w), thisMonth = (TODAY.getMonth() + 1) + '月';
+  const prev = A[w] === 1 ? (ws.getMonth() + 1) + '月' : A[w];   // 1 = placed by an older version, for the month the week began in
+  if (prev === thisMonth) return 0;
+  A[w] = thisMonth;
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const pool = shuffle(S.ideas.filter(i => !i.done && i.when === thisMonth)).concat(shuffle(S.ideas.filter(i => !i.done && i.when === 'いつか')));
+  const pool = shuffle(S.ideas.filter(i => !i.done && i.when === thisMonth)).concat(prev ? [] : shuffle(S.ideas.filter(i => !i.done && i.when === 'いつか')));
   let placed = 0;
   for (const d of [addDays(ws, 5), addDays(ws, 6)]) {
     if (key(d) < TODAYK) continue;
