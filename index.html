@@ -1053,7 +1053,7 @@ function monthCal(y, m, opt = {}) {
       for (const ev of evs(dk).filter(e => !e.allDay)) chips += '<span class="chipb faint" style="border:1px solid var(--border)">' + esc(ev.name) + '</span>';
     }
     if (opt.detail && !out) {
-      for (const r of routinesFor(d).filter(r => r.monthly || S.ui.routine)) chips += '<span class="chipb' + (r.monthly ? '' : ' rt') + '" style="' + tagStyle(r.tag) + '">' + esc(r.name) + '</span>';
+      for (const r of routinesFor(d).filter(r => r.monthly)) chips += '<span class="chipb' + (r.monthly ? '' : ' rt') + '" style="' + tagStyle(r.tag) + '">' + esc(r.name) + '</span>';
       for (const it of allDayIn(dk, dk)) chips += '<span class="chipb" style="' + (it.ev.tag ? tagStyle(it.ev.tag) + ';border:1px solid var(--c-' + tagColor(it.ev.tag) + ')' : 'background:var(--surface);border:1px solid var(--ev-b);color:var(--ink)') + ';font-weight:700">' + esc(it.ev.name) + '</span>';
       for (const ev of evs(dk).filter(e => !e.allDay)) chips += '<span class="chipb" style="' + (ev.tag ? tagStyle(ev.tag) + ';border:1px solid var(--c-' + tagColor(ev.tag) + ')' : 'border:1px solid var(--ev-b);color:var(--ink)') + '">' + esc(ev.name) + '</span>';
     }
@@ -1075,7 +1075,7 @@ function monthBody(m, thumb) {
   if (!sd || sd.getMonth() !== m - 1 || sd.getFullYear() !== YR) sel = key(curY() && TODAY.getMonth() === m - 1 ? TODAY : new Date(YR, m - 1, 1));
   const d = parse(sel);
   const items = [];
-  for (const r of routinesFor(d).filter(r => r.monthly || S.ui.routine).sort((a, b) => a.s - b.s)) items.push('<div class="irow"><span class="t">' + fmtT(r.s) + '–' + fmtT(r.e) + '</span><span class="n"><span class="chipb" style="' + tagStyle(r.tag) + '">' + (r.monthly ? '毎月' : '毎週') + '</span> ' + esc(r.name) + '</span></div>');
+  for (const r of routinesFor(d).filter(r => r.monthly).sort((a, b) => a.s - b.s)) items.push('<div class="irow"><span class="t">' + fmtT(r.s) + '–' + fmtT(r.e) + '</span><span class="n"><span class="chipb" style="' + tagStyle(r.tag) + '">' + (r.monthly ? '毎月' : '毎週') + '</span> ' + esc(r.name) + '</span></div>');
   for (const it of allDayIn(sel, sel)) items.push('<div class="irow evrow' + (isSel('event', it.ev.id) ? ' sel' : '') + '" role="button" tabindex="0" data-act="mevsel" data-id="' + it.ev.id + '" data-date="' + it.dk + '"' + (it.ev.tag ? ' style="' + tagStyle(it.ev.tag) + ';border-radius:6px;padding:0 6px"' : '') + '><span class="t">' + (it.end !== it.dk ? (parse(it.dk).getMonth() + 1) + '/' + parse(it.dk).getDate() + '〜' + (parse(it.end).getMonth() + 1) + '/' + parse(it.end).getDate() : '終日') + '</span><span class="n" style="font-weight:700">' + (it.ev.tag ? '<span style="display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:var(--c-' + tagColor(it.ev.tag) + '-t)"></span>' : '') + esc(it.ev.name) + '</span><button class="xbtn" data-act="mdel" data-date="' + it.dk + '" data-id="' + it.ev.id + '" aria-label="' + esc(it.ev.name) + 'を削除">' + ICON.x + '</button></div>');
   for (const ev of evs(sel).filter(e => !e.allDay).sort((a, b) => a.s - b.s)) items.push('<div class="irow evrow' + (isSel('event', ev.id) ? ' sel' : '') + '" role="button" tabindex="0" data-act="mevsel" data-id="' + ev.id + '" data-date="' + sel + '"' + (ev.tag ? ' style="' + tagStyle(ev.tag) + ';border-radius:6px;padding:0 6px"' : '') + '><span class="t">' + (ev.allDay ? '終日' : fmtT(ev.s) + '–' + fmtT(ev.e)) + '</span><span class="n">' + (ev.tag ? '<span style="display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:var(--c-' + tagColor(ev.tag) + '-t)"></span>' : '') + esc(ev.name) + '</span><button class="xbtn" data-act="mdel" data-date="' + sel + '" data-id="' + ev.id + '" aria-label="' + esc(ev.name) + 'を削除">' + ICON.x + '</button></div>');
   for (const t of S.tasks.filter(t => t.date === sel)) items.push('<div class="irow"><span class="t">タスク</span><span class="n" style="' + (t.done ? 'color:var(--muted);text-decoration:line-through' : '') + '">' + esc(t.title) + '</span></div>');
@@ -1225,7 +1225,7 @@ function renderTbx() {
   const tpl = V.mode === 'tplWeek' || V.mode === 'tplMonth';
   t.hidden = false;
   let h = '<button class="grip" data-grip="1" aria-label="道具を動かす">' + GRIP + '</button>' + pensHTML();
-  if (isWeek || V.mode === 'day' || tpl || (V.mode === 'page' && info(V.n).type === 'month')) h += '<span class="vsep"></span>' + routineTgl();
+  if (isWeek || V.mode === 'day' || tpl) h += '<span class="vsep"></span>' + routineTgl();
   const isIdea = V.mode === 'page' && info(V.n).type === 'ideas';
   const isGoalPg = V.mode === 'page' && info(V.n).type === 'goal';
   if (!isGoalPg) h += (isWeek || V.mode === 'day' || tpl ? '' : '<span class="vsep"></span>') + '<button class="goalbtn' + (u.goals ? ' on' : '') + '" data-act="goals" aria-pressed="' + u.goals + '" aria-label="目標を表示" title="目標">' + ICON.flag + '</button>';
