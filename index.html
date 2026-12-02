@@ -552,7 +552,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
   function start(data) { window.__TECHO_BOOT = data || null; var s = document.createElement('script'); s.textContent = document.getElementById('techo-main').textContent; document.body.appendChild(s); }
-  window.__techoGet('state').then(start, function () { start(null); });
+  window.__techoGet('state').then(function (d) { if (d) return start(d); return window.__techoGet('state-day').then(function (c) { if (c) window.__TECHO_FROMDAY = true; start(c || null); }, function () { start(null); }); }, function () { window.__TECHO_READERR = true; start(null); });
 })();
 </script>
 <script type="text/plain" id="techo-main">
@@ -723,7 +723,8 @@ function autoPlace() {
 }
 const undoKeys = [];
 let saveT = 0, saveWarned = false;
-function writeNow() { return window.__techoPut(KEEP, JSON.parse(JSON.stringify(S))).then(() => { saveWarned = false; }, () => { if (!saveWarned) { saveWarned = true; toast('保存できませんでした。容量がいっぱいの可能性があります'); } }); }
+const NOSAVE = !!window.__TECHO_READERR;
+function writeNow() { if (NOSAVE) return Promise.resolve(); return window.__techoPut(KEEP, JSON.parse(JSON.stringify(S))).then(() => { saveWarned = false; }, () => { if (!saveWarned) { saveWarned = true; toast('保存できませんでした。容量がいっぱいの可能性があります'); } }); }
 function save() { if (lastSnap && !lastSnap.after) lastSnap.after = snapData(); clearTimeout(saveT); saveT = setTimeout(writeNow, 300); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { clearTimeout(saveT); writeNow(); } else checkDay(); });
 /* the app can stay open in the background for days: when the date changes, save and start again on the new day */
@@ -2400,7 +2401,7 @@ function renderBook() {
     '<div class="bk-title"><b>' + YR + '年の手帳</b><span id="bklabel">' + (i.sub ? i.sub + '　' : '') + i.title + (BN >= 1 && BN <= TOTAL ? '　p.' + BN + ' / ' + TOTAL : '') + '</span></div>' +
     '<div class="book" id="bk" style="transform:translateX(' + shiftFor(BN) + 'px)">' + stacks + '<div class="half L' + (isVoid(BN, 'L') ? ' void' : '') + (BN === BMAX ? ' cv' : '') + '" id="hL">' + halfHTML(full, 'L') + '</div><div class="half R' + (isVoid(BN, 'R') ? ' void' : '') + (BN === 0 ? ' cv' : '') + '" id="hR">' + halfHTML(full, 'R') + '</div><div id="leaves"></div><div class="flipcount" id="fc" hidden></div></div>' +
     ((BN === 0 || BN === BMAX) && CVOPEN ? coverPickHTML() : '') +
-    '<div class="bkbackup"><button class="bkreset" data-bk="export">バックアップを書き出す</button><button class="bkreset" data-bk="import">バックアップから戻す</button></div>';
+    '<div class="bkbackup"><button class="bkreset" data-bk="export">バックアップを書き出す</button><button class="bkreset" data-bk="import">バックアップから戻す</button><button class="bkreset" data-bk="dayback">今朝の状態に戻す</button></div>';
   bindBook();
   if (BN === 0 || BN === BMAX) applyCover();
 }
@@ -2595,6 +2596,7 @@ book.addEventListener('click', e => {
   if (b.dataset.bk === 'pickyear') { const y = +b.dataset.y; if (y !== YR) { setYear(y); S.ui.yr = y; save(); htmlCache.clear(); thumbCache.clear(); } BN = 0; renderBook(); }
   if (b.dataset.bk === 'export') exportBackup();
   if (b.dataset.bk === 'import') importBackup();
+  if (b.dataset.bk === 'dayback') { if (!window.__techoGet) return; window.__techoGet('state-day').then(d => { if (!d || !d.series || !d.ui) { toast('戻せる記録がまだありません'); return; } const prev = S; undoKeys.length = 0; undoKeys.push({ imp: prev }); S = d; thumbCache.clear(); htmlCache.clear(); writeNow(); renderBook(); undoToast('その日の最初に開いたときの状態に戻しました（元に戻すこともできます）'); }, () => toast('記録を読み込めませんでした')); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#page').hidden) { if (!pop.hidden) { closePop(true); e.preventDefault(); return; } if (pb.querySelector('.selbox')) { removeSel(); return; } if (SEL) { SEL = null; renderBody(); return; } }
@@ -2654,6 +2656,10 @@ migrateInk();
 S.ui.finger = false;
 fit();
 const carried = (() => { const w = weekOf(TODAY); let n = 0; for (const t of S.tasks) if (!t.done && t.week < w) { t.week = w; if (t.date && t.date < TODAYK) { t.date = null; t.time = null; } n++; } return n; })();
+/* once a day, keep a copy of the book as it was when first opened that day */
+if (!NOSAVE && window.__techoPut && S.ui.dayCopy !== TODAYK) { const c = JSON.parse(JSON.stringify(S)); window.__techoPut('state-day', c).then(() => { S.ui.dayCopy = TODAYK; save(); }, () => {}); }
+if (NOSAVE) setTimeout(() => toast('保存データを読み込めませんでした。アプリを閉じて開き直してください（今は保存しません）'), 300);
+else if (window.__TECHO_FROMDAY) setTimeout(() => toast('保存データが見つからなかったため、その日の最初の状態から戻しました'), 300);
 const autoN = autoPlace(); if (autoN || carried) save();
 if (carried) setTimeout(() => toast('先週までのやること ' + carried + ' 件を今週に移しました'), autoN ? 2600 : 600);
 renderBook();
