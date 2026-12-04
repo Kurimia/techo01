@@ -1,5 +1,5 @@
 // Tokimekuri：オフラインで開けるようにアプリ本体を iPad に保存しておく
-const VERSION = 'techo-v29';
+const VERSION = 'techo-v30';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   // アプリ本体：つながっていれば新しい版を取り、つながらなければ保存した版を使う
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(req, { cache: 'no-store' }).then(res => {   // HTTP キャッシュを通さず、いつも最新の版を取りに行く
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))

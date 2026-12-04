@@ -1107,7 +1107,7 @@ function ideasBody(thumb) {
   const dated = S.ideas.filter(i => i.when !== 'いつか').sort((a, b) => mo(a.when) - mo(b.when)), sd = S.ideas.filter(i => i.when === 'いつか');
   const iopen = !thumb && S.ui.iopen;
   const ibadge = i => { const td = i.todos || [], ink = (S.strokes['i' + i.id] || []).length; return (td.length ? '<span class="ibadge">' + td.filter(x => x.done).length + '/' + td.length + '</span>' : '') + (ink ? '<span class="ibadge">メモ</span>' : ''); };
-  const iexp = i => iopen !== i.id ? '' : '<div class="iexp"><span class="k">この思いつきでやること</span>' +
+  const iexp = i => iopen !== i.id ? '' : '<div class="iexp"><span class="k">名前</span><input data-iname="' + i.id + '" value="' + esc(i.title) + '" aria-label="思いつきの名前" enterkeyhint="done" style="font-size:15px;font-weight:600"><span class="k">この思いつきでやること</span>' +
     (i.todos || []).map((t, n) => '<div class="todo' + (t.done ? ' done' : '') + '"><button class="box' + (t.done ? ' on' : '') + '" data-act="itodo" data-id="' + i.id + '" data-i="' + n + '" aria-label="' + esc(t.title) + 'をやった">' + (t.done ? ICON.check : '') + '</button><span class="tt">' + esc(t.title) + '</span><button class="mini" data-act="itododel" data-id="' + i.id + '" data-i="' + n + '" aria-label="削除">×</button></div>').join('') +
     '<input data-itodo="' + i.id + '" placeholder="＋ やることを足す" aria-label="やることを足す" enterkeyhint="done">' +
     '<span class="k">メモ（手書き）</span><div class="memo imemo" data-draw data-inkkey="i' + i.id + '"></div></div>';
@@ -1125,7 +1125,7 @@ function tasksBody(thumb) {
   const w = weekOf(TODAY), showDone = !!S.ui.showDone;
   const topen = !thumb && S.ui.topen;
   const tbadge = t => { const td = t.todos || [], ink = (S.strokes['t' + t.id] || []).length; return (td.length ? '<span class="ibadge">' + td.filter(x => x.done).length + '/' + td.length + '</span>' : '') + (ink ? '<span class="ibadge">メモ</span>' : ''); };
-  const texp = t => topen !== t.id ? '' : '<div class="iexp tx"><span class="k">このタスクでやること</span>' +
+  const texp = t => topen !== t.id ? '' : '<div class="iexp tx"><span class="k">名前</span><input data-tname="' + t.id + '" value="' + esc(t.title) + '" aria-label="タスクの名前" enterkeyhint="done" style="font-size:15px;font-weight:600"><span class="k">このタスクでやること</span>' +
     (t.todos || []).map((s, n) => '<div class="todo' + (s.done ? ' done' : '') + '"><button class="box' + (s.done ? ' on' : '') + '" data-act="ttodo" data-id="' + t.id + '" data-i="' + n + '" aria-label="' + esc(s.title) + 'をやった">' + (s.done ? ICON.check : '') + '</button><span class="tt">' + esc(s.title) + '</span><button class="mini" data-act="ttododel" data-id="' + t.id + '" data-i="' + n + '" aria-label="削除">×</button></div>').join('') +
     '<input data-ttodo="' + t.id + '" placeholder="＋ やることを足す" aria-label="やることを足す" enterkeyhint="done">' +
     '<span class="k">メモ（手書き）</span><div class="memo imemo" data-draw data-inkkey="t' + t.id + '"></div></div>';
@@ -2284,10 +2284,21 @@ function addIdea() {
   const msg = putWhen(v, w); save(); renderBody(); if (w === '今日' || w === '今週') toast(msg);
   const i = $('#ideain', pb); if (i) i.focus();
 }
+/* renaming an idea / a task from its open card: saved when the field is left */
+$('#page').addEventListener('change', e => {
+  const t = e.target, id = t.dataset && (t.dataset.iname || t.dataset.tname); if (!id) return;
+  const o = t.dataset.iname ? S.ideas.find(x => x.id === id) : S.tasks.find(x => x.id === id), v = t.value.trim();
+  if (!o) return; if (!v) { t.value = o.title; return; }
+  if (v === o.title) return;
+  snap(); o.title = v;
+  for (const dk of Object.keys(S.events)) for (const ev of S.events[dk]) if (ev.idea && ev.idea.id === id) ev.name = v;
+  save(); thumbCache.clear(); renderBody();
+});
 $('#page').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
   const t = e.target;
   if (t.id === 'ideain') { addIdea(); return; }
+  if (t.dataset.iname || t.dataset.tname) { t.blur(); return; }
   if (t.dataset.tadd) { const v = t.value.trim(); if (!v) return; const wh = t.dataset.tadd; S.tasks.push({ id: uid(), title: v, week: weekOf(TODAY), date: wh === 'today' ? TODAYK : null, done: false }); save(); renderBody(); const i = pb.querySelector('[data-tadd="' + wh + '"]'); if (i) i.focus(); return; }
   if (t.dataset.ttodo) { const v = t.value.trim(), k = S.tasks.find(x => x.id === t.dataset.ttodo); if (!v || !k) return; (k.todos = k.todos || []).push({ title: v, done: false }); save(); renderBody(); const n = pb.querySelector('[data-ttodo]'); if (n) n.focus(); return; }
   if (t.dataset.itodo) { const v = t.value.trim(), i = S.ideas.find(x => x.id === t.dataset.itodo); if (!v || !i) return; (i.todos = i.todos || []).push({ title: v, done: false }); save(); renderBody(); const n = pb.querySelector('[data-itodo]'); if (n) n.focus(); return; }
@@ -2401,7 +2412,7 @@ function renderBook() {
     '<div class="bk-title"><b>' + YR + '年の手帳</b><span id="bklabel">' + (i.sub ? i.sub + '　' : '') + i.title + (BN >= 1 && BN <= TOTAL ? '　p.' + BN + ' / ' + TOTAL : '') + '</span></div>' +
     '<div class="book" id="bk" style="transform:translateX(' + shiftFor(BN) + 'px)">' + stacks + '<div class="half L' + (isVoid(BN, 'L') ? ' void' : '') + (BN === BMAX ? ' cv' : '') + '" id="hL">' + halfHTML(full, 'L') + '</div><div class="half R' + (isVoid(BN, 'R') ? ' void' : '') + (BN === 0 ? ' cv' : '') + '" id="hR">' + halfHTML(full, 'R') + '</div><div id="leaves"></div><div class="flipcount" id="fc" hidden></div></div>' +
     ((BN === 0 || BN === BMAX) && CVOPEN ? coverPickHTML() : '') +
-    '<div class="bkbackup"><button class="bkreset" data-bk="export">バックアップを書き出す</button><button class="bkreset" data-bk="import">バックアップから戻す</button><button class="bkreset" data-bk="dayback">今朝の状態に戻す</button></div>';
+    '<div class="bkbackup"><button class="bkreset" data-bk="export">バックアップを書き出す</button><button class="bkreset" data-bk="import">バックアップから戻す</button><button class="bkreset" data-bk="dayback">今朝の状態に戻す</button><span style="align-self:center;font-size:11px;color:var(--on-desk-sub)">版 30</span></div>';
   bindBook();
   if (BN === 0 || BN === BMAX) applyCover();
 }
