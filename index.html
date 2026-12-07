@@ -323,6 +323,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 #app.port .wk > .panel .tsec{flex:0 1 auto;max-height:50%;min-height:0;overflow:hidden}
 #app.port .wk > .panel .tlist{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;align-content:start}
 #app.port .wk > .panel .msec.open,#app.port .wk > .panel .evmemo.msec.open{flex:1 1 auto;min-height:100px}
+.tdslot{position:absolute;z-index:9;box-sizing:border-box;border:2px dashed var(--done);border-radius:6px;background:var(--c-blue);color:var(--ink);font-size:11px;font-weight:700;padding:2px 6px;pointer-events:none;opacity:.9}
 #tdghost{position:absolute;z-index:50;pointer-events:none;background:var(--surface);border:1px solid var(--ink);border-radius:8px;padding:5px 10px;font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.2);white-space:nowrap}
 .adl{width:34px;flex:none;font-size:10px;color:var(--muted);display:flex;align-items:center;justify-content:flex-end;padding-right:6px;box-sizing:border-box}
 .adstrip{position:relative;flex:1;min-width:0;background:var(--surface);border:1px solid var(--l-col);border-radius:6px;background-image:linear-gradient(to right,var(--l-col) 1px,transparent 1px);background-size:calc(100% / 7) 100%;touch-action:none}
@@ -1702,14 +1703,28 @@ pb.addEventListener('pointerdown', e => {
   e.preventDefault();
 }, true);
 let TD = null;
-function tdTarget(e) { const g = $('#tdghost'); if (g) g.style.display = 'none'; const el = document.elementFromPoint(e.clientX, e.clientY); if (g) g.style.display = ''; return el && el.closest('[data-dtbox],[data-tzone]'); }
+function tdTarget(e) { const g = $('#tdghost'); if (g) g.style.display = 'none'; const el = document.elementFromPoint(e.clientX, e.clientY); if (g) g.style.display = ''; return el && el.closest('[data-dtbox],[data-tzone],.grid[data-grid="week"],.grid[data-grid="day"]'); }
+/* a task dropped on the timeline: the day and the half hour under the finger */
+function tdSlot(grid, e) {
+  const day = dayFromX(grid, e.clientX), dk = grid.dataset.grid === 'day' ? grid.dataset.date : key(addDays(weekStart(+grid.dataset.week), day));
+  return { day, dk, t: clamp(Math.floor(timeFromY(grid, e.clientY) * 2) / 2, HS, HS + HN - 1) };
+}
+function tdPreview(grid, e) {
+  pb.querySelectorAll('.tdslot').forEach(x => x.parentNode !== grid && x.remove());
+  if (!grid) return;
+  const sl = tdSlot(grid, e); let b = grid.querySelector('.tdslot');
+  if (!b) { b = document.createElement('div'); b.className = 'tdslot'; grid.appendChild(b); }
+  const one = grid.dataset.grid === 'day';
+  b.style.cssText = 'top:' + ((sl.t - HS) / HN * 100) + '%;height:' + (100 / HN) + '%;left:' + (one ? '4px' : 'calc(' + (sl.day * 100 / 7) + '% + 2px)') + ';width:' + (one ? 'calc(100% - 8px)' : 'calc(' + (100 / 7) + '% - 4px)');
+  b.textContent = fmtT(sl.t) + '–' + fmtT(sl.t + 1);
+}
 pb.addEventListener('pointermove', e => {
   if (TD && e.pointerId === TD.id) {
     if (!TD.on && Math.hypot(e.clientX - TD.x0, e.clientY - TD.y0) > 8) { TD.on = true; const g = document.createElement('div'); g.id = 'tdghost'; g.textContent = TD.title; app.appendChild(g); }
     if (TD.on) {
       const ar = app.getBoundingClientRect(), k = ar.width / W_APP, g = $('#tdghost');
       g.style.left = ((e.clientX - ar.left) / k + 8) + 'px'; g.style.top = ((e.clientY - ar.top) / k - 14) + 'px';
-      const tg = tdTarget(e); pb.querySelectorAll('.drop').forEach(x => x !== tg && x.classList.remove('drop')); if (tg) tg.classList.add('drop');
+      const tg = tdTarget(e), isG = tg && tg.classList.contains('grid'); pb.querySelectorAll('.drop').forEach(x => x !== tg && x.classList.remove('drop')); if (tg && !isG) tg.classList.add('drop'); tdPreview(isG ? tg : null, e);
     }
     e.preventDefault(); return;
   }
@@ -1781,12 +1796,13 @@ pb.addEventListener('pointermove', e => {
 }, true);
 function endPointer(e) {
   if (TD && e.pointerId === TD.id) {
-    const d = TD; TD = null; const g = $('#tdghost'); if (g) g.remove();
+    const d = TD; TD = null; const g = $('#tdghost'); if (g) g.remove(); pb.querySelectorAll('.tdslot').forEach(x => x.remove());
     if (d.on) {
       const tg = e.type === 'pointerup' ? tdTarget(e) : null, t = S.tasks.find(x => x.id === d.tid);
       if (tg && t) {
         snap();
-        if (tg.dataset.dtbox) { t.date = tg.dataset.dtbox; t.week = weekOf(parse(t.date)); }
+        if (tg.classList.contains('grid')) { const sl = tdSlot(tg, e); t.date = sl.dk; t.time = sl.t; t.week = weekOf(parse(t.date)); toast('「' + t.title + '」を ' + md(parse(sl.dk)) + ' ' + fmtT(sl.t) + ' に入れました'); }
+        else if (tg.dataset.dtbox) { t.date = tg.dataset.dtbox; t.week = weekOf(parse(t.date)); }
         else if (tg.dataset.tzone === 'today') { const pd = (pb.querySelector('.pd.on') || {}).dataset; t.date = pd ? pd.date : TODAYK; t.week = weekOf(parse(t.date)); }
         else { t.date = null; t.time = null; }
         save(); thumbCache.clear();
@@ -2412,7 +2428,7 @@ function renderBook() {
     '<div class="bk-title"><b>' + YR + '年の手帳</b><span id="bklabel">' + (i.sub ? i.sub + '　' : '') + i.title + (BN >= 1 && BN <= TOTAL ? '　p.' + BN + ' / ' + TOTAL : '') + '</span></div>' +
     '<div class="book" id="bk" style="transform:translateX(' + shiftFor(BN) + 'px)">' + stacks + '<div class="half L' + (isVoid(BN, 'L') ? ' void' : '') + (BN === BMAX ? ' cv' : '') + '" id="hL">' + halfHTML(full, 'L') + '</div><div class="half R' + (isVoid(BN, 'R') ? ' void' : '') + (BN === 0 ? ' cv' : '') + '" id="hR">' + halfHTML(full, 'R') + '</div><div id="leaves"></div><div class="flipcount" id="fc" hidden></div></div>' +
     ((BN === 0 || BN === BMAX) && CVOPEN ? coverPickHTML() : '') +
-    '<div class="bkbackup"><button class="bkreset" data-bk="export">バックアップを書き出す</button><button class="bkreset" data-bk="import">バックアップから戻す</button><button class="bkreset" data-bk="dayback">今朝の状態に戻す</button><span style="align-self:center;font-size:11px;color:var(--on-desk-sub)">版 30</span></div>';
+    '<div class="bkbackup"><button class="bkreset" data-bk="export">バックアップを書き出す</button><button class="bkreset" data-bk="import">バックアップから戻す</button><button class="bkreset" data-bk="dayback">今朝の状態に戻す</button><span style="align-self:center;font-size:11px;color:var(--on-desk-sub)">版 31</span></div>';
   bindBook();
   if (BN === 0 || BN === BMAX) applyCover();
 }
